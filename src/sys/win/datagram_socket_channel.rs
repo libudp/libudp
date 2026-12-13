@@ -18,7 +18,7 @@ use crate::entities::channel::mixin::middleman::DatagramChannelMixin;
 use crate::handle::event::Event;
 use crate::handle::{BorrowedSocket, Completion, SocketHandler};
 use crate::utils::concurrent::ScheduledExecutorService;
-use crate::{Message, SocketManager};
+use crate::{ManagerBase, Message, SocketManager};
 use std::collections::VecDeque;
 use std::io;
 use std::net::{SocketAddr, UdpSocket};

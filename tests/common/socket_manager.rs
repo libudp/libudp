@@ -22,7 +22,7 @@ use libudp::events::ErrorEvent;
 use libudp::hooks::{EventListener, ListenerAdapter};
 use libudp::requests::sockactions::SocketAction;
 use libudp::utils::concurrent::{self, CompletableFuture};
-use libudp::{DefaultSocketManagerBuilder, Message, SocketManager};
+use libudp::{DefaultSocketManagerBuilder, Manager, ManagerBase, Message, SocketManager};
 use std::io;
 use std::net::{SocketAddr, UdpSocket};
 use std::sync::Arc;
@@ -145,7 +145,8 @@ impl EventListener<Message, Message> for ReadyAdapter {}
 
 impl ListenerAdapter<Message, Message> for ReadyAdapter {
     async fn on_ready(&mut self, channel: &mut DatagramChannel<Message, Message>) -> io::Result<()> {
-        self.callback.send(channel.socket_manager().local_address()).ok();
+        let Manager::Socket(manager) = channel.manager();
+        self.callback.send(manager.local_address()).ok();
         channel.on_ready();
         Ok(())
     }
@@ -870,13 +871,13 @@ impl EventListener<Message, Message> for ChannelCountAdapter {}
 
 impl ListenerAdapter<Message, Message> for ChannelCountAdapter {
     async fn on_ready(&mut self, channel: &mut DatagramChannel<Message, Message>) -> io::Result<()> {
-        self.callback.send(channel.socket_manager().socket_pool().provide().channel_count()).ok();
+        self.callback.send(channel.manager().socket_pool().provide().channel_count()).ok();
         channel.close();
         Ok(())
     }
 
     async fn on_channel_disconnect(&mut self, channel: &mut DatagramChannel<Message, Message>) -> io::Result<()> {
-        self.callback.send(channel.socket_manager().socket_pool().provide().channel_count()).ok();
+        self.callback.send(channel.manager().socket_pool().provide().channel_count()).ok();
         Ok(())
     }
 

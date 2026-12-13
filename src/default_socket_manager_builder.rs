@@ -26,7 +26,7 @@ use crate::utils::{
     Buffer, EventManager, EventManagerProvider, EventManagerProxy, EventQueue,
     InterfacedEventManager,
 };
-use crate::{Message, SocketManager};
+use crate::{Manager, ManagerBase, Message, SocketManager};
 use std::any::Any;
 use std::cell::RefCell;
 use std::io;
@@ -37,7 +37,7 @@ use std::time::Duration;
 
 type PipelineFactory<P> = Arc<
     dyn Fn(
-            &SocketManager,
+            &Manager,
             &Rc<RefCell<Buffer>>,
             &ThreadChannel<Message, Message>,
             &Rc<EventQueue<Message>>,
@@ -243,7 +243,7 @@ impl<P: EventManager> DefaultSocketManagerBuilder<P> {
         self
     }
 
-    /// Sets the maximum time that [`SocketManager::shutdown`] and a closed channel wait for pending messages, before
+    /// Sets the maximum time that [`ManagerBase::shutdown`] and a closed channel wait for pending messages, before
     /// the socket is closed and the pool is shut down.
     ///
     /// Default: `15` seconds

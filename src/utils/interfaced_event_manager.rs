@@ -24,7 +24,7 @@ use crate::requests::{Command, CommandQueue, Parent};
 use crate::utils::Buffer;
 use crate::utils::cache::ChannelCacheView;
 use crate::utils::{EventManager, EventQueue, Payload};
-use crate::{Message, SocketManager};
+use crate::{Manager, Message};
 use std::any::Any;
 use std::cell::RefCell;
 use std::io;
@@ -44,7 +44,7 @@ impl<P: EventManager, L, O: Any + Send, E: ?Sized> InterfacedEventManager<P, L, 
     pub(crate) fn new(
         lower: P,
         listener: L,
-        socket_manager: &SocketManager,
+        socket_manager: &Manager,
         buffer: &Rc<RefCell<Buffer>>,
         thread_channel: &ThreadChannel<Message, Message>,
     ) -> Self {

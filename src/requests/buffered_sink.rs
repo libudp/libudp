@@ -20,14 +20,14 @@ use crate::requests::{Command, Parent, Requester};
 use crate::utils::Buffer;
 use crate::utils::cache::ChannelCacheView;
 use crate::utils::{EventManager, EventQueue};
-use crate::{Message, SocketManager};
+use crate::{Manager, ManagerBase, Message};
 use std::any::Any;
 use std::cell::RefCell;
 use std::io;
 use std::rc::Rc;
 
 pub struct BufferedSink {
-    socket_manager: SocketManager,
+    socket_manager: Manager,
     buffer: Rc<RefCell<Buffer>>,
     thread_channel: ThreadChannel<Message, Message>,
     events: Rc<EventQueue<Message>>,
@@ -36,7 +36,7 @@ pub struct BufferedSink {
 
 impl BufferedSink {
     pub(crate) fn new(
-        socket_manager: &SocketManager,
+        socket_manager: &Manager,
         buffer: &Rc<RefCell<Buffer>>,
         thread_channel: &ThreadChannel<Message, Message>,
         events: &Rc<EventQueue<Message>>,
@@ -57,14 +57,19 @@ impl BufferedSink {
 
 /// Writes the messages of the first listener to the socket. The socket ignores the events.
 struct SocketSink {
-    socket_manager: SocketManager,
+    socket_manager: Manager,
     buffer: Rc<RefCell<Buffer>>,
 }
 
 impl SocketSink {
     fn write(&self, mut message: Message) -> io::Result<()> {
         if message.local_address().is_some()
-            && !self.socket_manager.local_address().ip().is_unspecified()
+            && !self
+                .socket_manager
+                .socket_manager()
+                .local_address()
+                .ip()
+                .is_unspecified()
         {
             let address = message.address();
             message = Message::new(message.into_data(), address);
