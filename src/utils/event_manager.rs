@@ -22,7 +22,7 @@ use crate::requests::Parent;
 use crate::utils::Buffer;
 use crate::utils::cache::ChannelCacheView;
 use crate::utils::concurrent::ScheduledExecutorService;
-use crate::{Message, SocketManager};
+use crate::{Manager, Message};
 use std::any::Any;
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -66,7 +66,7 @@ impl<T> Default for EventQueue<T> {
 
 pub type EventManagerProvider = Arc<
     dyn Fn(
-            &SocketManager,
+            &Manager,
             &Rc<RefCell<Buffer>>,
             &ThreadChannel<Message, Message>,
             &Rc<EventQueue<Message>>,

@@ -18,7 +18,7 @@ use bytes::BytesMut;
 use libudp::entities::channel::middleman::DatagramChannel;
 use libudp::hooks::{EventListener, ListenerAdapter};
 use libudp::requests::sockactions::SocketAction;
-use libudp::{DefaultSocketManagerBuilder, Message};
+use libudp::{DefaultSocketManagerBuilder, ManagerBase, Message};
 use std::net::SocketAddr;
 use std::{env, io};
 

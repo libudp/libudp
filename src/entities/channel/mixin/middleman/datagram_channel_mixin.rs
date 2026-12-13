@@ -24,7 +24,7 @@ use crate::events::{ErrorEvent, Event};
 use crate::utils::Buffer;
 use crate::utils::concurrent::ScheduledExecutorService;
 use crate::utils::{EventManagerProxy, EventQueue, Payload};
-use crate::{Message, SocketManager};
+use crate::{Manager, ManagerBase, Message, SocketManager};
 use std::any::Any;
 use std::cell::{Cell, RefCell};
 use std::io;
@@ -34,7 +34,7 @@ use std::time::Instant;
 
 /// The state shared by the platform specific socket channels, such as the queue of pending messages.
 pub struct DatagramChannelMixin {
-    socket_manager: SocketManager,
+    socket_manager: Manager,
     buffer: Rc<RefCell<Buffer>>,
     thread_channel: ThreadChannel<Message, Message>,
     events: Rc<EventQueue<Message>>,
@@ -51,6 +51,7 @@ impl DatagramChannelMixin {
         let thread_channel = ScheduledExecutorService::thread_channel();
         thread_channel.set_addresses(&socket_manager);
         let events = Rc::default();
+        let socket_manager = Manager::Socket(socket_manager);
         let proxy = socket_manager.proxy(&buffer, &thread_channel, &events);
         Self {
             socket_manager,
@@ -66,7 +67,7 @@ impl DatagramChannelMixin {
     }
 
     pub(crate) fn socket_manager(&self) -> &SocketManager {
-        &self.socket_manager
+        self.socket_manager.socket_manager()
     }
 
     pub(crate) fn buffer(&self) -> &RefCell<Buffer> {

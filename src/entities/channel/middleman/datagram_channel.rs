@@ -14,7 +14,6 @@
  * limitations under the License.
  */
 
-use crate::SocketManager;
 use crate::entities::Snowflake;
 use crate::entities::channel::Channel;
 use crate::entities::channel::concrete::ThreadChannel;
@@ -26,6 +25,7 @@ use crate::requests::sockactions::{MessageCreateAction, SocketAction, TopicGroup
 use crate::requests::{Command, Parent, WriteCompletion, send};
 use crate::utils::Buffer;
 use crate::utils::{EventQueue, Payload};
+use crate::{Manager, ManagerBase};
 use futures_sink::Sink;
 use std::any::Any;
 use std::cell::RefCell;
@@ -46,7 +46,7 @@ use typedmap::TypedDashMap;
 ///
 /// [`ListenerAdapter`]: crate::hooks::ListenerAdapter
 pub struct DatagramChannel<N, P> {
-    socket_manager: SocketManager,
+    socket_manager: Manager,
     buffer: Rc<RefCell<Buffer>>,
     thread_channel: ThreadChannel<N, P>,
     next: Rc<EventQueue<N>>,
@@ -69,7 +69,7 @@ impl<N, P> Clone for DatagramChannel<N, P> {
 
 impl<N, P> DatagramChannel<N, P> {
     pub(crate) fn new(
-        socket_manager: SocketManager,
+        socket_manager: Manager,
         buffer: Rc<RefCell<Buffer>>,
         thread_channel: ThreadChannel<N, P>,
         next: Rc<EventQueue<N>>,
@@ -85,8 +85,8 @@ impl<N, P> DatagramChannel<N, P> {
         }
     }
 
-    /// Returns the [`SocketManager`] instance of this channel.
-    pub fn socket_manager(&self) -> &SocketManager {
+    /// Returns the [`Manager`] instance of this channel.
+    pub fn manager(&self) -> &Manager {
         &self.socket_manager
     }
 
@@ -104,7 +104,7 @@ impl<N, P> DatagramChannel<N, P> {
     ///
     /// [`set_remote_address`]: crate::DefaultSocketManagerBuilder::set_remote_address
     pub fn remote_address(&self) -> Option<SocketAddr> {
-        self.socket_manager.remote_address()
+        self.socket_manager.socket_manager().remote_address()
     }
 
     /// The local address of this channel.
@@ -114,7 +114,7 @@ impl<N, P> DatagramChannel<N, P> {
         self.thread_channel.local_address()
     }
 
-    /// The data mappings to use in [`SocketManager`], shared by all of its channels.
+    /// The data mappings to use in [`Manager`], shared by all of its channels.
     pub fn context_map(&self) -> &TypedDashMap {
         self.socket_manager.context_map()
     }
@@ -216,8 +216,8 @@ impl<N, P> DatagramChannel<N, P> {
     /// Slow mode starts when the queue of pending messages is larger than the [`large_threshold`], and ends when it
     /// is smaller than the [`threshold`] again.
     ///
-    /// [`large_threshold`]: SocketManager::large_threshold
-    /// [`threshold`]: SocketManager::threshold
+    /// [`large_threshold`]: ManagerBase::large_threshold
+    /// [`threshold`]: ManagerBase::threshold
     pub fn is_locked(&self) -> bool {
         self.buffer.borrow().is_slowmode()
     }
@@ -270,12 +270,13 @@ impl<N, P> DatagramChannel<N, P> {
     ///
     /// Once joined, this channel receives the messages that are sent to the topic group.
     ///
-    /// [`network_interface`]: SocketManager::network_interface
+    /// [`network_interface`]: crate::SocketManager::network_interface
+    /// [`SocketManager`]: crate::SocketManager
     pub fn join_topic_group(&self, address: IpAddr) -> impl SocketAction<()> + '_ {
         TopicGroupAction::new(
             &self.buffer,
             address,
-            self.socket_manager.network_interface(),
+            self.socket_manager.socket_manager().network_interface(),
             true,
         )
     }
@@ -285,7 +286,7 @@ impl<N, P> DatagramChannel<N, P> {
         TopicGroupAction::new(
             &self.buffer,
             address,
-            self.socket_manager.network_interface(),
+            self.socket_manager.socket_manager().network_interface(),
             false,
         )
     }
@@ -382,7 +383,7 @@ mod tests {
     use std::sync::Arc;
     use std::time::Duration;
 
-    fn socket_manager() -> SocketManager {
+    fn socket_manager() -> Manager {
         let provider: EventManagerProvider = Arc::new(|manager, buffer, thread_channel, events| {
             Rc::new(RefCell::new(BufferedSink::new(
                 manager,
@@ -415,12 +416,12 @@ mod tests {
             afk_timeout: None,
             timeout: Duration::from_secs(30),
         };
-        SocketManager::new(
+        Manager::Socket(crate::SocketManager::new(
             threading_config,
             socket_config,
             "127.0.0.1:0".parse().unwrap(),
             provider,
-        )
+        ))
     }
 
     #[test]

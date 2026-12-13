@@ -16,7 +16,7 @@
 
 use libudp::entities::channel::middleman::DatagramChannel;
 use libudp::hooks::{EventListener, ListenerAdapter};
-use libudp::{DefaultSocketManagerBuilder, Message};
+use libudp::{DefaultSocketManagerBuilder, ManagerBase, Message};
 use std::{env, io};
 
 // The channel uses its own clone of the listener, so it has to implement Clone

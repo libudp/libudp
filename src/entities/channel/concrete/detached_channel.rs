@@ -26,7 +26,7 @@ use crate::requests::{Command, Parent, send};
 use crate::utils::Buffer;
 use crate::utils::concurrent::{Dispatcher, ScheduledThreadPoolExecutor, block_on};
 use crate::utils::{EventManager, EventQueue, Payload};
-use crate::{DefaultSocketManagerBuilder, Message, SocketManager};
+use crate::{DefaultSocketManagerBuilder, Manager, ManagerBase, Message, SocketManager};
 use std::cell::RefCell;
 use std::io;
 use std::mem;
@@ -43,7 +43,7 @@ use std::sync::{Arc, OnceLock};
 /// The listeners are run until they have nothing left to do, so a listener that waits for something else than its
 /// channel blocks the current thread.
 pub struct DetachedChannel<P: EventManager> {
-    socket_manager: SocketManager,
+    socket_manager: Manager,
     buffer: Rc<RefCell<Buffer>>,
     thread_channel: ThreadChannel<Message, Message>,
     events: Rc<EventQueue<Message>>,
@@ -73,7 +73,12 @@ impl<P: EventManager> DetachedChannel<P> {
         let address = socket_config
             .local_address()
             .unwrap_or((Ipv4Addr::UNSPECIFIED, 0).into());
-        let socket_manager = SocketManager::new(threading_config, socket_config, address, provider);
+        let socket_manager = Manager::Socket(SocketManager::new(
+            threading_config,
+            socket_config,
+            address,
+            provider,
+        ));
         let port = Arc::new(CompletionService::new_factory()(1)?);
         let thread_channel = ThreadChannel::new(0, 0, Arc::new(Dispatcher::new(&port).0));
         let buffer = Rc::default();
@@ -95,8 +100,8 @@ impl<P: EventManager> DetachedChannel<P> {
         Ok(channel)
     }
 
-    /// Returns the [`SocketManager`] instance of this channel.
-    pub fn socket_manager(&self) -> &SocketManager {
+    /// Returns the [`Manager`] instance of this channel.
+    pub fn manager(&self) -> &Manager {
         &self.socket_manager
     }
 
@@ -342,7 +347,7 @@ mod tests {
         let messages = channel.sent_messages();
         assert_eq!(messages.len(), 1);
         assert_eq!(messages[0].data(), &b"ping"[..]);
-        assert_eq!(channel.socket_manager().local_address().port(), 0);
+        assert_eq!(channel.manager().socket_manager().local_address().port(), 0);
         assert_eq!(channel.thread_channel.id(), 0);
     }
 
