@@ -255,7 +255,12 @@ impl<P: EventManager> DefaultSocketManagerBuilder<P> {
     /// Sets the maximum number of messages to read per read loop.
     ///
     /// Default: `16`
+    ///
+    /// # Panics
+    ///
+    /// Panics if `chunk_limit` is zero.
     pub fn set_chunk_limit(mut self, chunk_limit: usize) -> Self {
+        assert!(chunk_limit > 0, "Chunk limit may not be zero");
         self.chunk_limit = chunk_limit;
         self
     }
@@ -510,6 +515,12 @@ mod tests {
                 .map(|error| error.kind()),
             Some(io::ErrorKind::InvalidInput)
         );
+    }
+
+    #[test]
+    #[should_panic(expected = "Chunk limit may not be zero")]
+    fn chunk_limit() {
+        let _ = DefaultSocketManagerBuilder::new().set_chunk_limit(0);
     }
 
     #[test]
