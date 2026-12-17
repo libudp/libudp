@@ -14,10 +14,10 @@
  * limitations under the License.
  */
 
-use crate::SocketManager;
+use crate::Manager;
 use crate::utils::concurrent::{ExecutorCompletionService, ScheduledExecutorService};
+use socket2::Socket;
 use std::io;
-use std::net::UdpSocket;
 #[cfg(target_os = "linux")]
 use std::os::fd::AsFd;
 #[cfg(any(target_os = "macos", target_os = "freebsd"))]
@@ -259,8 +259,8 @@ pub(crate) fn submit<S: AsRawFd>(
 
 pub(crate) fn bind(
     pool: &ExecutorCompletionService,
-    socket: UdpSocket,
-    socket_manager: SocketManager,
+    socket: Socket,
+    socket_manager: Manager,
 ) -> Receiver<io::Result<()>> {
     #[cfg(target_os = "linux")]
     if pool.port().is_io_uring() {

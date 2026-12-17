@@ -23,7 +23,8 @@ use typedmap::TypedDashMap;
 
 /// Represents the parts that every manager of libudp has in common.
 ///
-/// This interface is implemented by [`SocketManager`](crate::SocketManager) and [`Manager`](crate::Manager).
+/// This interface is implemented by [`SocketManager`](crate::SocketManager), `DirectManager` on Unix and
+/// [`Manager`](crate::Manager).
 pub trait ManagerBase {
     /// The [`ManagerType`] of this manager.
     fn manager_type(&self) -> ManagerType;
@@ -112,4 +113,7 @@ pub trait ManagerBase {
 pub enum ManagerType {
     /// A [`SocketManager`](crate::SocketManager), for UDP sockets.
     Socket,
+    /// A [`DirectManager`](crate::unix::DirectManager), for Unix domain sockets.
+    #[cfg(unix)]
+    Unix,
 }

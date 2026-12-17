@@ -19,7 +19,7 @@ use crate::utils::config::SocketConfig;
 use socket2::{Domain, SockAddr, Socket, Type};
 use std::io;
 use std::mem;
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::os::windows::io::AsRawSocket;
 use std::ptr;
 use std::sync::OnceLock;
@@ -30,7 +30,7 @@ use windows_sys::Win32::Networking::WinSock::{
     WSAID_WSARECVMSG, WSAIoctl, setsockopt,
 };
 
-pub(crate) fn datagram(config: &SocketConfig) -> io::Result<UdpSocket> {
+pub(crate) fn datagram(config: &SocketConfig) -> io::Result<Socket> {
     let address = config
         .local_address()
         .unwrap_or_else(|| match config.remote_address() {
@@ -62,7 +62,7 @@ pub(crate) fn datagram(config: &SocketConfig) -> io::Result<UdpSocket> {
     if let Some(remote_address) = config.remote_address() {
         socket.connect(&SockAddr::from(remote_address))?;
     }
-    Ok(UdpSocket::from(socket))
+    Ok(socket)
 }
 
 fn exclusive_address(socket: &Socket) -> io::Result<()> {
@@ -238,6 +238,7 @@ pub(crate) fn last_error() -> io::Error {
 mod tests {
     use super::*;
     use socket2::SockRef;
+    use std::net::UdpSocket;
     use std::time::Duration;
 
     fn datagram_config() -> SocketConfig {
@@ -268,13 +269,16 @@ mod tests {
             ..datagram_config()
         };
         let socket = super::datagram(&config).unwrap();
-        assert_eq!(socket.peer_addr().unwrap(), peer.local_addr().unwrap());
+        assert_eq!(
+            socket.peer_addr().unwrap().as_socket(),
+            peer.local_addr().ok()
+        );
         assert!(socket.broadcast().unwrap());
         assert!(SockRef::from(&socket).recv_buffer_size().unwrap() >= 65536);
         assert!(SockRef::from(&socket).send_buffer_size().unwrap() >= 32768);
 
         let exclusive = SocketConfig {
-            address: Some(socket.local_addr().unwrap()),
+            address: socket.local_addr().unwrap().as_socket(),
             remote_address: None,
             ..config
         };
@@ -296,7 +300,7 @@ mod tests {
         })
         .unwrap();
         let shared = SocketConfig {
-            address: Some(first.local_addr().unwrap()),
+            address: first.local_addr().unwrap().as_socket(),
             is_address_shared: true,
             ..datagram_config()
         };

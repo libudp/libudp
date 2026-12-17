@@ -253,13 +253,13 @@ mod tests {
 
     fn register(
         manager: &mut ScheduledExecutorService,
-        socket: UdpSocket,
+        socket: impl Into<UdpSocket>,
         start: Start,
     ) -> Receiver<Box<Event>> {
         let (sender, receiver) = mpsc::channel();
         manager
             .register(Box::new(Collector {
-                socket,
+                socket: socket.into(),
                 sender,
                 start: Some(start),
             }))
@@ -279,7 +279,7 @@ mod tests {
     fn receive() {
         let mut manager = manager();
         let socket = socket::datagram(&config()).unwrap();
-        let address = socket.local_addr().unwrap();
+        let address = socket.local_addr().unwrap().as_socket().unwrap();
         let receiver = register(
             &mut manager,
             socket,
@@ -292,9 +292,9 @@ mod tests {
         let mut event = on_success(&mut manager, &receiver);
         assert_eq!(event.opcode(), Event::RECEIVE);
         assert_eq!(event.result(), 0);
-        let message = event.take_message(address).unwrap();
+        let message = event.take_message(Some(address)).unwrap();
         assert_eq!(&message.data()[..], b"ping");
-        assert_eq!(message.address(), client.local_addr().unwrap());
+        assert_eq!(message.address().as_socket(), client.local_addr().ok());
         assert_eq!(message.local_address(), Some(address));
     }
 
@@ -302,7 +302,7 @@ mod tests {
     fn truncate() {
         let mut manager = manager();
         let socket = socket::datagram(&config()).unwrap();
-        let address = socket.local_addr().unwrap();
+        let address = socket.local_addr().unwrap().as_socket().unwrap();
         let receiver = register(
             &mut manager,
             socket,
@@ -313,7 +313,7 @@ mod tests {
         client.send_to(b"hello world", address).unwrap();
 
         let message = on_success(&mut manager, &receiver)
-            .take_message(address)
+            .take_message(Some(address))
             .unwrap();
         assert_eq!(&message.data()[..], b"hell");
     }
@@ -326,7 +326,7 @@ mod tests {
             .set_read_timeout(Some(Duration::from_secs(5)))
             .unwrap();
         let socket = socket::datagram(&config()).unwrap();
-        let address = socket.local_addr().unwrap();
+        let address = socket.local_addr().unwrap().as_socket().unwrap();
         let target = client.local_addr().unwrap();
         let receiver = register(
             &mut manager,

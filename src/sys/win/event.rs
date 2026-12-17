@@ -61,7 +61,7 @@ impl Event {
     }
 
     pub(crate) fn send(event: Option<Box<Self>>, packet: Message, has_remote: bool) -> Box<Self> {
-        let address = SockAddr::from(packet.address());
+        let address = packet.address().clone();
         let local_address = packet.local_address().filter(|_| !has_remote);
         let mut event = Self::new(event, packet.into_data(), Event::SEND);
         if let Some(local_address) = local_address {
@@ -127,12 +127,13 @@ impl Event {
     }
 
     /// Takes a received message, with the address it was sent to, with the port of the `local` address.
-    pub(crate) fn take_message(&mut self, local: SocketAddr) -> Option<Message> {
+    pub(crate) fn take_message(&mut self, local: Option<SocketAddr>) -> Option<Message> {
         let storage = mem::replace(&mut self.address, SockAddrStorage::zeroed());
-        let address = unsafe { SockAddr::new(storage, self.message.namelen) }.as_socket()?;
-        let destination = self
-            .control
-            .destination(self.message.Control.len as usize, local);
+        let address = unsafe { SockAddr::new(storage, self.message.namelen) };
+        let destination = local.and_then(|local| {
+            self.control
+                .destination(self.message.Control.len as usize, local)
+        });
         Some(Message::received(
             self.content.split(),
             address,

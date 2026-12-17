@@ -402,10 +402,17 @@ impl<P: EventManager> DefaultSocketManagerBuilder<P> {
     pub fn build(self) -> io::Result<SocketManager> {
         let (threading_config, socket_config, provider) = self.configure()?;
         let socket = socket::datagram(&socket_config)?;
-        let address = socket.local_addr()?;
+        let address = socket
+            .local_addr()?
+            .as_socket()
+            .ok_or(io::ErrorKind::InvalidInput)?;
         let socket_manager = SocketManager::new(threading_config, socket_config, address, provider);
         let pool = socket_manager.socket_pool().provide();
-        sync(handle::bind(pool, socket, socket_manager.clone()))?;
+        sync(handle::bind(
+            pool,
+            socket,
+            Manager::Socket(socket_manager.clone()),
+        ))?;
         Ok(socket_manager)
     }
 

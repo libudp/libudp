@@ -317,7 +317,7 @@ mod tests {
     }
 
     fn message(data: &[u8]) -> Message {
-        Message::new(BytesMut::from(data), "127.0.0.1:1".parse().unwrap())
+        Message::new(BytesMut::from(data), SocketAddr::from(([127, 0, 0, 1], 1)))
     }
 
     #[test]
@@ -333,7 +333,10 @@ mod tests {
         let messages = channel.received_messages();
         assert_eq!(messages[0].data(), &b"ping"[..]);
         assert_eq!(messages[1].data(), &b"pong"[..]);
-        assert_eq!(messages[1].address(), "127.0.0.1:1".parse().unwrap());
+        assert_eq!(
+            messages[1].address().as_socket(),
+            Some(SocketAddr::from(([127, 0, 0, 1], 1)))
+        );
         assert!(channel.received_messages().is_empty());
     }
 
@@ -347,7 +350,13 @@ mod tests {
         let messages = channel.sent_messages();
         assert_eq!(messages.len(), 1);
         assert_eq!(messages[0].data(), &b"ping"[..]);
-        assert_eq!(channel.manager().socket_manager().local_address().port(), 0);
+        assert_eq!(
+            channel
+                .manager()
+                .local_address()
+                .map(|address| address.port()),
+            Some(0)
+        );
         assert_eq!(channel.thread_channel.id(), 0);
     }
 

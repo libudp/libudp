@@ -25,6 +25,8 @@ pub mod events;
 pub mod handle;
 pub mod hooks;
 pub mod requests;
+#[cfg(unix)]
+pub mod unix;
 pub mod utils;
 
 mod message;

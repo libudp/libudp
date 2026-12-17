@@ -14,10 +14,10 @@
  * limitations under the License.
  */
 
-use crate::SocketManager;
+use crate::Manager;
 use crate::utils::concurrent::ExecutorCompletionService;
+use socket2::Socket;
 use std::io;
-use std::net::UdpSocket;
 pub use std::os::windows::io::BorrowedSocket;
 use std::sync::mpsc::Receiver;
 use windows_sys::Win32::System::Threading::{
@@ -62,8 +62,8 @@ pub use datagram_socket_channel::DatagramSocketChannel;
 
 pub(crate) fn bind(
     pool: &ExecutorCompletionService,
-    socket: UdpSocket,
-    socket_manager: SocketManager,
+    socket: Socket,
+    socket_manager: Manager,
 ) -> Receiver<io::Result<()>> {
     pool.register(move || Box::new(DatagramSocketChannel::new(socket, socket_manager)))
 }

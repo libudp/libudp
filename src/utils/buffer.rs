@@ -16,8 +16,8 @@
 
 use crate::Message;
 use crate::handle::multicast;
-use socket2::SockRef;
-use std::net::{IpAddr, UdpSocket};
+use socket2::Socket;
+use std::net::IpAddr;
 use std::rc::Weak;
 use std::{io, mem};
 
@@ -30,7 +30,7 @@ pub struct Buffer {
     slowmode: bool,
     slowmode_changed: bool,
     deafened: bool,
-    socket: Weak<UdpSocket>,
+    socket: Weak<Socket>,
     topic_groups: Vec<IpAddr>,
 }
 
@@ -118,7 +118,7 @@ impl Buffer {
     }
 
     /// Attaches the socket of the channel, which joined the `topic_groups` once it was bound.
-    pub(crate) fn attach(&mut self, socket: Weak<UdpSocket>, topic_groups: &[IpAddr]) {
+    pub(crate) fn attach(&mut self, socket: Weak<Socket>, topic_groups: &[IpAddr]) {
         self.socket = socket;
         self.topic_groups = topic_groups.to_vec();
     }
@@ -130,7 +130,7 @@ impl Buffer {
     ) -> io::Result<()> {
         let address = address.to_canonical();
         let socket = self.socket.upgrade().ok_or(io::ErrorKind::NotConnected)?;
-        multicast::join(&SockRef::from(&*socket), address, interface)?;
+        multicast::join(&socket, address, interface)?;
         if !self.topic_groups.contains(&address) {
             self.topic_groups.push(address);
         }
@@ -144,7 +144,7 @@ impl Buffer {
     ) -> io::Result<()> {
         let address = address.to_canonical();
         let socket = self.socket.upgrade().ok_or(io::ErrorKind::NotConnected)?;
-        multicast::leave(&SockRef::from(&*socket), address, interface)?;
+        multicast::leave(&socket, address, interface)?;
         self.topic_groups.retain(|group| *group != address);
         Ok(())
     }
@@ -158,10 +158,14 @@ impl Buffer {
 mod tests {
     use super::*;
     use bytes::BytesMut;
+    use std::net::{SocketAddr, UdpSocket};
     use std::rc::Rc;
 
     fn message(length: usize) -> Message {
-        Message::new(BytesMut::zeroed(length), "127.0.0.1:1".parse().unwrap())
+        Message::new(
+            BytesMut::zeroed(length),
+            SocketAddr::from(([127, 0, 0, 1], 1)),
+        )
     }
 
     #[test]
@@ -213,7 +217,7 @@ mod tests {
             io::ErrorKind::NotConnected
         );
 
-        let socket = Rc::new(UdpSocket::bind("0.0.0.0:0").unwrap());
+        let socket = Rc::new(Socket::from(UdpSocket::bind("0.0.0.0:0").unwrap()));
         buffer.attach(Rc::downgrade(&socket), &[]);
         buffer.join_topic_group(group, None).unwrap();
         assert_eq!(buffer.topic_groups(), [group]);

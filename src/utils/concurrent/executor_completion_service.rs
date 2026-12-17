@@ -427,7 +427,7 @@ mod tests {
             let mut event = Event::from_completion(data)?;
             if event.opcode() == Event::RECEIVE {
                 let message = event
-                    .take_message(self.socket.local_addr()?)
+                    .take_message(self.socket.local_addr().ok())
                     .ok_or(io::ErrorKind::InvalidData)?;
                 manager.send_to(&self.socket, message, false)?;
                 return receive(manager, &self.socket);

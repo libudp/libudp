@@ -15,6 +15,7 @@
  */
 
 use bytes::BytesMut;
+use socket2::SockAddr;
 use std::net::SocketAddr;
 
 /// Represents a message received from or sent to a UDP socket.
@@ -23,23 +24,23 @@ use std::net::SocketAddr;
 #[derive(Debug)]
 pub struct Message {
     data: BytesMut,
-    address: SocketAddr,
+    address: SockAddr,
     local_address: Option<SocketAddr>,
 }
 
 impl Message {
     /// Creates a new [`Message`] with the provided `data` and `address`.
-    pub fn new(data: BytesMut, address: SocketAddr) -> Self {
+    pub fn new(data: BytesMut, address: impl Into<SockAddr>) -> Self {
         Self {
             data,
-            address,
+            address: address.into(),
             local_address: None,
         }
     }
 
     pub(crate) fn received(
         data: BytesMut,
-        address: SocketAddr,
+        address: SockAddr,
         local_address: Option<SocketAddr>,
     ) -> Self {
         Self {
@@ -65,8 +66,8 @@ impl Message {
     }
 
     /// The socket address of this message, the sender of a received message or the recipient of a sent message.
-    pub fn address(&self) -> SocketAddr {
-        self.address
+    pub fn address(&self) -> &SockAddr {
+        &self.address
     }
 
     /// The local address of this message, the address a received message was sent to or the address a sent message
