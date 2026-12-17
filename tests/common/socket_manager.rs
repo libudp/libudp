@@ -22,7 +22,7 @@ use libudp::events::ErrorEvent;
 use libudp::hooks::{EventListener, ListenerAdapter};
 use libudp::requests::sockactions::SocketAction;
 use libudp::utils::concurrent::{self, CompletableFuture};
-use libudp::{DefaultSocketManagerBuilder, Manager, ManagerBase, Message, SocketManager};
+use libudp::{DefaultSocketManagerBuilder, ManagerBase, Message, SocketManager};
 use std::io;
 use std::net::{SocketAddr, UdpSocket};
 use std::sync::Arc;
@@ -145,8 +145,7 @@ impl EventListener<Message, Message> for ReadyAdapter {}
 
 impl ListenerAdapter<Message, Message> for ReadyAdapter {
     async fn on_ready(&mut self, channel: &mut DatagramChannel<Message, Message>) -> io::Result<()> {
-        let Manager::Socket(manager) = channel.manager();
-        self.callback.send(manager.local_address()).ok();
+        self.callback.send(channel.local_address().unwrap()).ok();
         channel.on_ready();
         Ok(())
     }
@@ -221,7 +220,7 @@ impl EventListener<Message, Message> for DeadLockAdapter {}
 
 impl ListenerAdapter<Message, Message> for DeadLockAdapter {
     async fn on_ready(&mut self, channel: &mut DatagramChannel<Message, Message>) -> io::Result<()> {
-        let address = "127.0.0.1:9".parse().unwrap();
+        let address = SocketAddr::from(([127, 0, 0, 1], 9));
         let data = channel.thread_channel().send_message(Message::new(BytesMut::from(&b"ping"[..]), address)).complete();
         self.callback.send(data).ok();
         Ok(())

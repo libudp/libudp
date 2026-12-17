@@ -104,7 +104,7 @@ impl<N, P> DatagramChannel<N, P> {
     ///
     /// [`set_remote_address`]: crate::DefaultSocketManagerBuilder::set_remote_address
     pub fn remote_address(&self) -> Option<SocketAddr> {
-        self.socket_manager.socket_manager().remote_address()
+        self.socket_manager.remote_address()
     }
 
     /// The local address of this channel.
@@ -276,7 +276,7 @@ impl<N, P> DatagramChannel<N, P> {
         TopicGroupAction::new(
             &self.buffer,
             address,
-            self.socket_manager.socket_manager().network_interface(),
+            self.socket_manager.network_interface(),
             true,
         )
     }
@@ -286,7 +286,7 @@ impl<N, P> DatagramChannel<N, P> {
         TopicGroupAction::new(
             &self.buffer,
             address,
-            self.socket_manager.socket_manager().network_interface(),
+            self.socket_manager.network_interface(),
             false,
         )
     }
@@ -442,7 +442,7 @@ mod tests {
             Rc::default(),
             head.channel(),
         );
-        let address = "127.0.0.1:1".parse().unwrap();
+        let address = SocketAddr::from(([127, 0, 0, 1], 1));
         channel
             .send_message(Message::new(BytesMut::from(&b"ping"[..]), address))
             .complete()
@@ -456,6 +456,6 @@ mod tests {
         );
         let messages = buffer.borrow_mut().read(usize::MAX);
         assert_eq!(messages.len(), 1);
-        assert_eq!(messages[0].address(), address);
+        assert_eq!(messages[0].address().as_socket(), Some(address));
     }
 }

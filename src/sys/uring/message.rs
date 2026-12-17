@@ -49,7 +49,7 @@ impl Message {
         packet: crate::Message,
         has_remote: bool,
     ) -> Box<Self> {
-        let address = SockAddr::from(packet.address());
+        let address = packet.address().clone();
         let local_address = packet.local_address().filter(|_| !has_remote);
         let mut message = Self::new(message, packet.into_data());
         if let Some(local_address) = local_address {
@@ -80,13 +80,13 @@ impl Message {
     pub(crate) fn complete(
         &mut self,
         length: usize,
-        local: SocketAddr,
-    ) -> (BytesMut, Option<SocketAddr>, Option<SocketAddr>) {
+        local: Option<SocketAddr>,
+    ) -> (BytesMut, SockAddr, Option<SocketAddr>) {
         unsafe { self.content.set_len(length.min(self.content.capacity())) };
         let destination = unsafe { socket::destination(&self.header, local) };
         let storage = mem::replace(&mut self.address, SockAddrStorage::zeroed());
         let address = unsafe { SockAddr::new(storage, self.header.msg_namelen) };
-        (self.content.split(), address.as_socket(), destination)
+        (self.content.split(), address, destination)
     }
 
     pub(crate) fn take_content(&mut self) -> BytesMut {

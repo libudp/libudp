@@ -39,7 +39,7 @@ impl ListenerAdapter<Message, Message> for MessageLoggerExample {
         // the address is the sender of the message
         println!(
             "[message] {}: {}",
-            message.address(),
+            message.address().as_socket().unwrap(),
             String::from_utf8_lossy(message.data())
         );
         Ok(())

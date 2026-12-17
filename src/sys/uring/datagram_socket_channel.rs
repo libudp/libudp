@@ -19,17 +19,17 @@ use crate::handle::event::Event;
 use crate::handle::uring::Message;
 use crate::handle::{Completion, SocketHandler, socket};
 use crate::utils::concurrent::ScheduledExecutorService;
-use crate::{ManagerBase, SocketManager};
+use crate::{Manager, ManagerBase};
 use io_uring::opcode;
 use rustix::io::Errno;
+use socket2::Socket;
 use std::collections::VecDeque;
 use std::io;
-use std::net::UdpSocket;
 use std::os::fd::{AsFd, BorrowedFd};
 use std::rc::Rc;
 
 pub struct DatagramSocketChannel {
-    socket: Rc<UdpSocket>,
+    socket: Rc<Socket>,
     channel: Rc<DatagramChannelMixin>,
     has_remote: bool,
     pending: VecDeque<crate::Message>,
@@ -39,14 +39,14 @@ pub struct DatagramSocketChannel {
 }
 
 impl DatagramSocketChannel {
-    pub(crate) fn new(socket: UdpSocket, socket_manager: SocketManager) -> Self {
+    pub(crate) fn new(socket: Socket, socket_manager: Manager) -> Self {
         let has_remote = socket_manager.remote_address().is_some();
         let socket = Rc::new(socket);
         let channel = Rc::new(DatagramChannelMixin::new(socket_manager));
-        channel.buffer().borrow_mut().attach(
-            Rc::downgrade(&socket),
-            channel.socket_manager().topic_groups(),
-        );
+        channel
+            .buffer()
+            .borrow_mut()
+            .attach(Rc::downgrade(&socket), channel.manager().topic_groups());
         Self {
             socket,
             channel,
@@ -76,16 +76,13 @@ impl DatagramSocketChannel {
         if !socket::is_unreachable(&error) {
             return false;
         }
-        self.channel.error(
-            manager,
-            error,
-            self.channel.socket_manager().remote_address(),
-        );
+        self.channel
+            .error(manager, error, self.channel.manager().remote_address());
         true
     }
 
     fn next_packet(&mut self) {
-        let limit = self.channel.socket_manager().packet_limit();
+        let limit = self.channel.manager().packet_limit();
         let mut buffer = self.channel.buffer().borrow_mut();
         let mut packet = buffer.read(limit);
         self.pending.extend(packet.drain(..));
@@ -96,7 +93,7 @@ impl DatagramSocketChannel {
 impl SocketHandler for DatagramSocketChannel {
     fn execute(&mut self, manager: &mut ScheduledExecutorService) -> io::Result<bool> {
         self.channel.execute(manager);
-        let limit = self.channel.socket_manager().chunk_limit();
+        let limit = self.channel.manager().chunk_limit();
         while self.sending < limit {
             if self.pending.is_empty() {
                 self.next_packet();
@@ -113,14 +110,14 @@ impl SocketHandler for DatagramSocketChannel {
         };
         if !self.channel.is_connected() && is_open && !is_deafened {
             while self.receiving < limit {
-                manager.receive_from(&*self.socket, self.channel.socket_manager().buffer_size())?;
+                manager.receive_from(&*self.socket, self.channel.manager().buffer_size())?;
                 self.receiving += 1;
             }
         }
         let is_sending = self.sending > 0 || !self.pending.is_empty();
         if !is_open && is_sending && !self.closing {
             self.closing = true;
-            manager.close_after(self.channel.socket_manager().shutdown_timeout());
+            manager.close_after(self.channel.manager().shutdown_timeout());
         }
         Ok(is_open || is_sending)
     }
@@ -149,18 +146,15 @@ impl SocketHandler for DatagramSocketChannel {
                 self.receiving -= 1;
                 if result >= 0 {
                     if let Some(mut message) = packet.into_request::<Message>() {
-                        let data = message.complete(
-                            result as usize,
-                            self.channel.socket_manager().local_address(),
-                        );
+                        let data = message
+                            .complete(result as usize, self.channel.manager().local_address());
                         manager.array.remainders.push_back(message.take_content());
                         manager.array.messages.push(message);
-                        if let (content, Some(address), local_address) = data {
-                            self.channel.read(
-                                manager,
-                                crate::Message::received(content, address, local_address),
-                            );
-                        }
+                        let (content, address, local_address) = data;
+                        self.channel.read(
+                            manager,
+                            crate::Message::received(content, address, local_address),
+                        );
                     }
                 } else if !Self::is_ignored(result) && !self.unreachable(manager, result) {
                     return Ok(false);
@@ -205,7 +199,6 @@ impl SocketHandler for DatagramSocketChannel {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::DefaultSocketManagerBuilder;
     use crate::entities::channel::middleman::DatagramChannel;
     use crate::handle::CompletionService;
     use crate::handle::socket;
@@ -213,6 +206,8 @@ mod tests {
     use crate::requests::sockactions::SocketAction;
     use crate::utils::concurrent::{Dispatcher, ScheduledThreadPoolExecutor};
     use crate::utils::config::SocketConfig;
+    use crate::{DefaultSocketManagerBuilder, SocketManager};
+    use std::net::UdpSocket;
     use std::sync::Arc;
     use std::thread;
     use std::time::Duration;
@@ -302,11 +297,14 @@ mod tests {
     #[test]
     fn echo() {
         let socket = socket::datagram(&config()).unwrap();
-        let address = socket.local_addr().unwrap();
+        let address = socket.local_addr().unwrap().as_socket().unwrap();
         let mut manager = manager();
         let socket_manager = socket_manager(DefaultSocketManagerBuilder::new());
         manager
-            .register(Box::new(DatagramSocketChannel::new(socket, socket_manager)))
+            .register(Box::new(DatagramSocketChannel::new(
+                socket,
+                Manager::Socket(socket_manager),
+            )))
             .unwrap();
 
         exchange(
@@ -329,12 +327,15 @@ mod tests {
             ..config()
         })
         .unwrap();
-        let address = socket.local_addr().unwrap();
+        let address = socket.local_addr().unwrap().as_socket().unwrap();
         let mut manager = manager();
         let socket_manager =
             socket_manager(DefaultSocketManagerBuilder::new().set_remote_address(remote_address));
         manager
-            .register(Box::new(DatagramSocketChannel::new(socket, socket_manager)))
+            .register(Box::new(DatagramSocketChannel::new(
+                socket,
+                Manager::Socket(socket_manager),
+            )))
             .unwrap();
 
         exchange(&mut manager, client, address);

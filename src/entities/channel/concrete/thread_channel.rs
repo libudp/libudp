@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-use crate::SocketManager;
+use crate::Manager;
 use crate::entities::Snowflake;
 use crate::entities::channel::Channel;
 use crate::entities::channel::middleman::DatagramChannel;
@@ -92,17 +92,20 @@ impl<N, P> ThreadChannel<N, P> {
 
     /// The local address of this channel, from any thread.
     ///
-    /// It is the address that the socket is bound to. It is `None` before the channel is ready.
+    /// It is the address that the socket is bound to. It is `None` before the channel is ready, and for a Unix domain
+    /// socket.
     pub fn local_address(&self) -> Option<SocketAddr> {
         self.local_address.get().copied()
     }
 
     /// Sets the addresses of the socket of the `socket_manager`, which only the first call can do.
-    pub(crate) fn set_addresses(&self, socket_manager: &SocketManager) {
+    pub(crate) fn set_addresses(&self, socket_manager: &Manager) {
         if let Some(address) = socket_manager.remote_address() {
             self.remote_address.set(address).ok();
         }
-        self.local_address.set(socket_manager.local_address()).ok();
+        if let Some(address) = socket_manager.local_address() {
+            self.local_address.set(address).ok();
+        }
     }
 }
 

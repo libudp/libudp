@@ -66,12 +66,10 @@ impl SocketSink {
         if message.local_address().is_some()
             && !self
                 .socket_manager
-                .socket_manager()
                 .local_address()
-                .ip()
-                .is_unspecified()
+                .is_some_and(|address| address.ip().is_unspecified())
         {
-            let address = message.address();
+            let address = message.address().clone();
             message = Message::new(message.into_data(), address);
         }
         self.buffer.borrow_mut().write(

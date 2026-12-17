@@ -24,7 +24,7 @@ use crate::events::{ErrorEvent, Event};
 use crate::utils::Buffer;
 use crate::utils::concurrent::ScheduledExecutorService;
 use crate::utils::{EventManagerProxy, EventQueue, Payload};
-use crate::{Manager, ManagerBase, Message, SocketManager};
+use crate::{Manager, ManagerBase, Message};
 use std::any::Any;
 use std::cell::{Cell, RefCell};
 use std::io;
@@ -46,12 +46,11 @@ pub struct DatagramChannelMixin {
 }
 
 impl DatagramChannelMixin {
-    pub(crate) fn new(socket_manager: SocketManager) -> Self {
+    pub(crate) fn new(socket_manager: Manager) -> Self {
         let buffer = Rc::default();
         let thread_channel = ScheduledExecutorService::thread_channel();
         thread_channel.set_addresses(&socket_manager);
         let events = Rc::default();
-        let socket_manager = Manager::Socket(socket_manager);
         let proxy = socket_manager.proxy(&buffer, &thread_channel, &events);
         Self {
             socket_manager,
@@ -66,8 +65,8 @@ impl DatagramChannelMixin {
         }
     }
 
-    pub(crate) fn socket_manager(&self) -> &SocketManager {
-        self.socket_manager.socket_manager()
+    pub(crate) fn manager(&self) -> &Manager {
+        &self.socket_manager
     }
 
     pub(crate) fn buffer(&self) -> &RefCell<Buffer> {
