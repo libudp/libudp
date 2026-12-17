@@ -30,6 +30,7 @@ use typedmap::TypedDashMap;
 
 /// The manager of a channel.
 #[derive(Clone)]
+#[non_exhaustive]
 pub enum Manager {
     /// The channel is handled by a [`SocketManager`].
     Socket(SocketManager),
