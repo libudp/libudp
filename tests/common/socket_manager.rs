@@ -18,7 +18,7 @@ use bytes::BytesMut;
 use libudp::entities::Snowflake;
 use libudp::entities::channel::concrete::ThreadChannel;
 use libudp::entities::channel::middleman::DatagramChannel;
-use libudp::events::ErrorEvent;
+use libudp::events::{ErrorEvent, GenericEvent};
 use libudp::hooks::{EventListener, ListenerAdapter};
 use libudp::requests::sockactions::SocketAction;
 use libudp::utils::concurrent::{self, CompletableFuture};
@@ -922,4 +922,62 @@ fn tasks_queued() {
         receiver.recv_timeout(Duration::from_secs(5)).unwrap();
     }
     assert_eq!(shard.tasks_queued(), 0);
+}
+
+/// Decodes the messages to strings and encodes the lengths that the next listener writes.
+#[derive(Clone)]
+struct LengthCodec;
+
+impl EventListener<Message, (usize, SocketAddr), dyn GenericEvent, (String, SocketAddr), Message> for LengthCodec {}
+
+impl ListenerAdapter<Message, (usize, SocketAddr), dyn GenericEvent, (String, SocketAddr), Message> for LengthCodec {
+    async fn on_message_received(&mut self, channel: &mut DatagramChannel<(String, SocketAddr), Message>, message: Message) -> io::Result<()> {
+        let address = message.address().as_socket().unwrap();
+        channel.on_message_received((String::from_utf8_lossy(message.data()).into_owned(), address));
+        Ok(())
+    }
+
+    async fn write(&mut self, channel: &mut DatagramChannel<(String, SocketAddr), Message>, message: (usize, SocketAddr)) -> io::Result<()> {
+        channel.write(Message::new(BytesMut::from(message.0.to_string().as_bytes()), message.1))
+    }
+}
+
+/// Answers every string with its length.
+#[derive(Clone)]
+struct LengthAdapter {
+    callback: Sender<ThreadChannel<(String, SocketAddr), (usize, SocketAddr)>>,
+}
+
+impl EventListener<(String, SocketAddr), (usize, SocketAddr)> for LengthAdapter {}
+
+impl ListenerAdapter<(String, SocketAddr), (usize, SocketAddr)> for LengthAdapter {
+    async fn on_ready(&mut self, channel: &mut DatagramChannel<(String, SocketAddr), (usize, SocketAddr)>) -> io::Result<()> {
+        self.callback.send(channel.thread_channel().clone()).ok();
+        Ok(())
+    }
+
+    async fn on_message_received(&mut self, channel: &mut DatagramChannel<(String, SocketAddr), (usize, SocketAddr)>, message: (String, SocketAddr)) -> io::Result<()> {
+        channel.send_message((message.0.len(), message.1)).complete()
+    }
+
+    async fn write(&mut self, channel: &mut DatagramChannel<(String, SocketAddr), (usize, SocketAddr)>, message: (usize, SocketAddr)) -> io::Result<()> {
+        channel.write(message)
+    }
+}
+
+#[test]
+fn message_types() {
+    let (sender, receiver) = mpsc::channel();
+    let server = builder()
+        .add_event_listener(LengthCodec)
+        .add_event_listener(LengthAdapter { callback: sender })
+        .build()
+        .unwrap();
+    let client = client();
+    let target = client.local_addr().unwrap();
+    let channel = receiver.recv_timeout(Duration::from_secs(5)).unwrap();
+    client.send_to(b"ping", server.local_address()).unwrap();
+    assert_eq!(receive(&client).0, b"4");
+    thread::spawn(move || channel.send_message((7, target)).complete().unwrap()).join().unwrap();
+    assert_eq!(receive(&client).0, b"7");
 }

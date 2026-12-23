@@ -155,14 +155,15 @@ impl<P: EventManager> DefaultDirectManagerBuilder<P> {
     /// Adds the listener to the list of listeners that will be used to populate the [`DirectManager`] object.
     ///
     /// Each channel uses its own clone of the listener. Listeners are called in the order they are added.
-    pub fn add_event_listener<L, O, E>(
+    pub fn add_event_listener<L, O, E, N>(
         self,
         listener: L,
-    ) -> DefaultDirectManagerBuilder<InterfacedEventManager<P, L, O, E>>
+    ) -> DefaultDirectManagerBuilder<InterfacedEventManager<P, L, O, E, N>>
     where
-        L: ListenerAdapter<P::Output, O, E> + Clone + Sync + 'static,
+        L: ListenerAdapter<P::Output, O, E, N, P::Input> + Clone + Sync + 'static,
         O: Any + Send,
         E: ?Sized + Sealed,
+        N: Any + Send,
     {
         DefaultDirectManagerBuilder(self.0.add_event_listener(listener))
     }
@@ -171,15 +172,16 @@ impl<P: EventManager> DefaultDirectManagerBuilder<P> {
     ///
     /// On channel creation the provider must return a listener, which will be used, along all other listeners, to
     /// populate the listeners of that channel.
-    pub fn add_event_listener_provider<F, L, O, E>(
+    pub fn add_event_listener_provider<F, L, O, E, N>(
         self,
         provider: F,
-    ) -> DefaultDirectManagerBuilder<InterfacedEventManager<P, L, O, E>>
+    ) -> DefaultDirectManagerBuilder<InterfacedEventManager<P, L, O, E, N>>
     where
         F: Fn() -> L + Send + Sync + 'static,
-        L: ListenerAdapter<P::Output, O, E> + 'static,
+        L: ListenerAdapter<P::Output, O, E, N, P::Input> + 'static,
         O: Any + Send,
         E: ?Sized + Sealed,
+        N: Any + Send,
     {
         DefaultDirectManagerBuilder(self.0.add_event_listener_provider(provider))
     }

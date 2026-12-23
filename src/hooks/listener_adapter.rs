@@ -28,21 +28,27 @@ use std::io;
 /// the socket. Every listener implements [`on_message_received`] and [`write`], by default every other method passes
 /// the event or message on through the [`DatagramChannel`].
 ///
-/// `I` is the type of the messages from the socket side, `O` is the type of the messages for the next listener, `E`
-/// is the type of the specific events pushed to the [`EventListener`].
+/// `I` is the type of the messages from the socket side, `O` is the type of the messages from the next listener, `E`
+/// is the type of the specific events pushed to the [`EventListener`]. `N` is the type of the messages for the next
+/// listener, by default `I`, and `P` is the type of the messages for the socket side, by default `O`.
 /// If a method returns an error, the [`DatagramChannel`] is closed.
 ///
 /// [`add_event_listener_provider`]: crate::DefaultSocketManagerBuilder::add_event_listener_provider
 /// [`on_message_received`]: Self::on_message_received
 /// [`write`]: Self::write
 #[allow(async_fn_in_trait)]
-pub trait ListenerAdapter<I: Any + Send, O: Any + Send, E: ?Sized + Sealed = dyn GenericEvent>:
-    EventListener<I, O, E> + Send
+pub trait ListenerAdapter<
+    I: Any + Send,
+    O: Any + Send,
+    E: ?Sized + Sealed = dyn GenericEvent,
+    N: Any + Send = I,
+    P: Any + Send = O,
+>: EventListener<I, O, E, N, P> + Send
 {
     /// Handles the [`ChannelReadyEvent`], which indicates that the channel is ready to be used.
     ///
     /// [`ChannelReadyEvent`]: crate::events::channel::ChannelReadyEvent
-    async fn on_ready(&mut self, channel: &mut DatagramChannel<O, I>) -> io::Result<()> {
+    async fn on_ready(&mut self, channel: &mut DatagramChannel<N, P>) -> io::Result<()> {
         channel.on_ready();
         Ok(())
     }
@@ -52,7 +58,7 @@ pub trait ListenerAdapter<I: Any + Send, O: Any + Send, E: ?Sized + Sealed = dyn
     /// [`MessageReceivedEvent`]: crate::events::message::MessageReceivedEvent
     async fn on_message_received(
         &mut self,
-        channel: &mut DatagramChannel<O, I>,
+        channel: &mut DatagramChannel<N, P>,
         message: I,
     ) -> io::Result<()>;
 
@@ -62,7 +68,7 @@ pub trait ListenerAdapter<I: Any + Send, O: Any + Send, E: ?Sized + Sealed = dyn
     /// [`ChannelDisconnectEvent`]: crate::events::channel::ChannelDisconnectEvent
     async fn on_channel_disconnect(
         &mut self,
-        channel: &mut DatagramChannel<O, I>,
+        channel: &mut DatagramChannel<N, P>,
     ) -> io::Result<()> {
         channel.on_channel_disconnect();
         Ok(())
@@ -75,7 +81,7 @@ pub trait ListenerAdapter<I: Any + Send, O: Any + Send, E: ?Sized + Sealed = dyn
     /// [`ChannelUpdateSlowmodeEvent`]: crate::events::channel::update::ChannelUpdateSlowmodeEvent
     async fn on_channel_update_slowmode(
         &mut self,
-        channel: &mut DatagramChannel<O, I>,
+        channel: &mut DatagramChannel<N, P>,
     ) -> io::Result<()> {
         channel.on_channel_update_slowmode();
         Ok(())
@@ -85,7 +91,7 @@ pub trait ListenerAdapter<I: Any + Send, O: Any + Send, E: ?Sized + Sealed = dyn
     ///
     /// [`ChannelTimeoutEvent`]: crate::events::channel::ChannelTimeoutEvent
     /// [AFK timeout]: crate::DefaultSocketManagerBuilder::set_afk_timeout
-    async fn on_channel_timeout(&mut self, channel: &mut DatagramChannel<O, I>) -> io::Result<()> {
+    async fn on_channel_timeout(&mut self, channel: &mut DatagramChannel<N, P>) -> io::Result<()> {
         channel.on_channel_timeout();
         Ok(())
     }
@@ -94,7 +100,7 @@ pub trait ListenerAdapter<I: Any + Send, O: Any + Send, E: ?Sized + Sealed = dyn
     /// the remote side is unreachable.
     async fn on_error(
         &mut self,
-        channel: &mut DatagramChannel<O, I>,
+        channel: &mut DatagramChannel<N, P>,
         event: ErrorEvent,
     ) -> io::Result<()> {
         channel.on_error(event);
@@ -102,10 +108,10 @@ pub trait ListenerAdapter<I: Any + Send, O: Any + Send, E: ?Sized + Sealed = dyn
     }
 
     /// Handles a message from the next listener, for example to encode it.
-    async fn write(&mut self, channel: &mut DatagramChannel<O, I>, message: O) -> io::Result<()>;
+    async fn write(&mut self, channel: &mut DatagramChannel<N, P>, message: O) -> io::Result<()>;
 
     /// Handles [`DatagramChannel::close`] of the next listener.
-    async fn close(&mut self, channel: &mut DatagramChannel<O, I>) -> io::Result<()> {
+    async fn close(&mut self, channel: &mut DatagramChannel<N, P>) -> io::Result<()> {
         channel.close();
         Ok(())
     }
