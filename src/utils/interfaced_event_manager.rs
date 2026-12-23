@@ -31,16 +31,18 @@ use std::io;
 use std::marker::PhantomData;
 use std::rc::Rc;
 
-pub struct InterfacedEventManager<P: EventManager, L, O, E: ?Sized> {
+pub struct InterfacedEventManager<P: EventManager, L, O, E: ?Sized, N> {
     lower: P,
     listener: L,
-    channel: DatagramChannel<O, P::Output>,
-    events: Rc<EventQueue<O>>,
+    channel: DatagramChannel<N, P::Input>,
+    events: Rc<EventQueue<N>>,
     outbound: Rc<CommandQueue<O>>,
     marker: PhantomData<fn(Box<E>)>,
 }
 
-impl<P: EventManager, L, O: Any + Send, E: ?Sized> InterfacedEventManager<P, L, O, E> {
+impl<P: EventManager, L, O: Any + Send, E: ?Sized, N: Any + Send>
+    InterfacedEventManager<P, L, O, E, N>
+{
     pub(crate) fn new(
         lower: P,
         listener: L,
@@ -48,7 +50,7 @@ impl<P: EventManager, L, O: Any + Send, E: ?Sized> InterfacedEventManager<P, L, 
         buffer: &Rc<RefCell<Buffer>>,
         thread_channel: &ThreadChannel<Message, Message>,
     ) -> Self {
-        let events = Rc::<EventQueue<O>>::default();
+        let events = Rc::<EventQueue<N>>::default();
         let channel = DatagramChannel::new(
             socket_manager.clone(),
             Rc::clone(buffer),
@@ -67,12 +69,13 @@ impl<P: EventManager, L, O: Any + Send, E: ?Sized> InterfacedEventManager<P, L, 
     }
 }
 
-impl<P, L, O, E> InterfacedEventManager<P, L, O, E>
+impl<P, L, O, E, N> InterfacedEventManager<P, L, O, E, N>
 where
     P: EventManager,
-    L: ListenerAdapter<P::Output, O, E> + 'static,
+    L: ListenerAdapter<P::Output, O, E, N, P::Input> + 'static,
     O: Any + Send,
     E: ?Sized + Sealed,
+    N: Any + Send,
 {
     async fn handle_event(&mut self, payload: Payload<P::Output>) -> io::Result<()> {
         let (identifier, event) = match payload {
@@ -136,16 +139,19 @@ where
     }
 }
 
-impl<P, L, O, E> EventManager for InterfacedEventManager<P, L, O, E>
+impl<P, L, O, E, N> EventManager for InterfacedEventManager<P, L, O, E, N>
 where
     P: EventManager,
-    L: ListenerAdapter<P::Output, O, E> + 'static,
+    L: ListenerAdapter<P::Output, O, E, N, P::Input> + 'static,
     O: Any + Send,
     E: ?Sized + Sealed,
+    N: Any + Send,
 {
-    type Output = O;
+    type Output = N;
 
-    fn events(&self) -> &EventQueue<O> {
+    type Input = O;
+
+    fn events(&self) -> &EventQueue<N> {
         &self.events
     }
 

@@ -104,6 +104,8 @@ impl Requester<Message> for SocketSink {
 impl EventManager for Rc<BufferedSink> {
     type Output = Message;
 
+    type Input = Message;
+
     fn events(&self) -> &EventQueue<Message> {
         &self.events
     }

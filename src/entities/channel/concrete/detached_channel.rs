@@ -48,7 +48,7 @@ pub struct DetachedChannel<P: EventManager> {
     thread_channel: ThreadChannel<Message, Message>,
     events: Rc<EventQueue<Message>>,
     listeners: P,
-    parent: Parent<P::Output>,
+    parent: Parent<P::Input>,
     messages: Vec<P::Output>,
     is_disconnected: bool,
 }
@@ -130,7 +130,7 @@ impl<P: EventManager> DetachedChannel<P> {
     /// Returns [`NotConnected`] if the channel has been closed, or the error of a listener, which closes the channel.
     ///
     /// [`NotConnected`]: io::ErrorKind::NotConnected
-    pub fn write(&mut self, message: P::Output) -> io::Result<()> {
+    pub fn write(&mut self, message: P::Input) -> io::Result<()> {
         self.send(Command::Write(message, None))
     }
 
@@ -174,7 +174,7 @@ impl<P: EventManager> DetachedChannel<P> {
         messages
     }
 
-    fn send(&mut self, command: Command<P::Output>) -> io::Result<()> {
+    fn send(&mut self, command: Command<P::Input>) -> io::Result<()> {
         if self.is_disconnected {
             return Err(io::ErrorKind::NotConnected.into());
         }
@@ -263,6 +263,7 @@ fn socket_pool() -> io::Result<ScheduledThreadPoolExecutor> {
 mod tests {
     use super::*;
     use crate::entities::channel::middleman::DatagramChannel;
+    use crate::events::GenericEvent;
     use crate::hooks::{EventListener, ListenerAdapter};
     use bytes::BytesMut;
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -383,5 +384,66 @@ mod tests {
         assert_eq!(adapter.disconnect.load(Ordering::Relaxed), 1);
         let error = channel.on_message_received(message(b"ping")).unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::NotConnected);
+    }
+
+    /// Decodes the messages to strings and encodes the lengths that are written.
+    #[derive(Clone)]
+    struct LengthCodec;
+
+    impl
+        EventListener<Message, (usize, SocketAddr), dyn GenericEvent, (String, SocketAddr), Message>
+        for LengthCodec
+    {
+    }
+
+    impl
+        ListenerAdapter<
+            Message,
+            (usize, SocketAddr),
+            dyn GenericEvent,
+            (String, SocketAddr),
+            Message,
+        > for LengthCodec
+    {
+        async fn on_message_received(
+            &mut self,
+            channel: &mut DatagramChannel<(String, SocketAddr), Message>,
+            message: Message,
+        ) -> io::Result<()> {
+            let address = message.address().as_socket().unwrap();
+            channel.on_message_received((
+                String::from_utf8_lossy(message.data()).into_owned(),
+                address,
+            ));
+            Ok(())
+        }
+
+        async fn write(
+            &mut self,
+            channel: &mut DatagramChannel<(String, SocketAddr), Message>,
+            message: (usize, SocketAddr),
+        ) -> io::Result<()> {
+            channel.write(Message::new(
+                BytesMut::from(message.0.to_string().as_bytes()),
+                message.1,
+            ))
+        }
+    }
+
+    #[test]
+    fn message_types() {
+        let address = SocketAddr::from(([127, 0, 0, 1], 1));
+        let builder = DefaultSocketManagerBuilder::new().add_event_listener(LengthCodec);
+        let mut channel = DetachedChannel::new(builder).unwrap();
+        channel.on_message_received(message(b"ping")).unwrap();
+        assert_eq!(
+            channel.received_messages(),
+            [(String::from("ping"), address)]
+        );
+        channel.write((4, address)).unwrap();
+        channel.flush().unwrap();
+        let messages = channel.sent_messages();
+        assert_eq!(messages[0].data(), &b"4"[..]);
+        assert_eq!(messages[0].address().as_socket(), Some(address));
     }
 }
