@@ -27,3 +27,5 @@ pub(crate) use event_manager::{
 };
 mod interfaced_event_manager;
 pub(crate) use interfaced_event_manager::InterfacedEventManager;
+mod datagram_filter;
+pub use datagram_filter::DatagramFilter;

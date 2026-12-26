@@ -18,6 +18,7 @@ use crate::entities::channel::concrete::ThreadChannel;
 use crate::entities::channel::middleman::DatagramChannel;
 use crate::events::channel::update::ChannelUpdateSlowmodeEvent;
 use crate::events::channel::{ChannelDisconnectEvent, ChannelReadyEvent, ChannelTimeoutEvent};
+use crate::events::message::MessageReceivedEvent;
 use crate::events::{ErrorEvent, Sealed};
 use crate::hooks::ListenerAdapter;
 use crate::requests::{Command, CommandQueue, Parent};
@@ -25,7 +26,8 @@ use crate::utils::Buffer;
 use crate::utils::cache::ChannelCacheView;
 use crate::utils::{EventManager, EventQueue, Payload};
 use crate::{Manager, Message};
-use std::any::Any;
+use log::debug;
+use std::any::{Any, type_name};
 use std::cell::RefCell;
 use std::io;
 use std::marker::PhantomData;
@@ -79,12 +81,7 @@ where
 {
     async fn handle_event(&mut self, payload: Payload<P::Output>) -> io::Result<()> {
         let (identifier, event) = match payload {
-            Payload::Message(event) => {
-                return self
-                    .listener
-                    .on_message_received(&mut self.channel, event.message())
-                    .await;
-            }
+            Payload::Message(event) => return self.on_message_received(event).await,
             Payload::Event(identifier, event) => (identifier, event),
         };
         match identifier {
@@ -136,6 +133,31 @@ where
                 Err(event) => self.channel.send_event(event),
             },
         }
+    }
+
+    async fn on_message_received(
+        &mut self,
+        event: MessageReceivedEvent<<P as EventManager>::Output>,
+    ) -> io::Result<()> {
+        let message = event.message();
+        if self.listener.filter(&mut self.channel, &message) {
+            return self
+                .listener
+                .on_message_received(&mut self.channel, message)
+                .await;
+        }
+        let mut message = Some(message);
+        match (&mut message as &mut dyn Any)
+            .downcast_mut::<Option<N>>()
+            .and_then(Option::take)
+        {
+            Some(message) => self.channel.on_message_received(message),
+            None => debug!(
+                "Received message with unhandled type: {}",
+                type_name::<P::Output>()
+            ),
+        }
+        Ok(())
     }
 }
 

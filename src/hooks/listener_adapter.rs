@@ -17,6 +17,7 @@
 use crate::entities::channel::middleman::DatagramChannel;
 use crate::events::{ErrorEvent, GenericEvent, Sealed};
 use crate::hooks::EventListener;
+use crate::utils::DatagramFilter;
 use std::any::Any;
 use std::io;
 
@@ -114,5 +115,15 @@ pub trait ListenerAdapter<
     async fn close(&mut self, channel: &mut DatagramChannel<N, P>) -> io::Result<()> {
         channel.close();
         Ok(())
+    }
+
+    /// Decides whether the specified message from the socket side should be handled by [`on_message_received`],
+    /// which by default is every message.
+    ///
+    /// If the message is not handled, it is passed on to the next listener when `N` is `I`, and dropped otherwise.
+    ///
+    /// [`on_message_received`]: Self::on_message_received
+    fn filter(&self, channel: &mut DatagramChannel<N, P>, message: &I) -> bool {
+        DatagramFilter::ALL.filter(channel, message)
     }
 }

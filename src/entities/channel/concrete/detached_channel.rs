@@ -265,6 +265,7 @@ mod tests {
     use crate::entities::channel::middleman::DatagramChannel;
     use crate::events::GenericEvent;
     use crate::hooks::{EventListener, ListenerAdapter};
+    use crate::utils::DatagramFilter;
     use bytes::BytesMut;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -428,6 +429,14 @@ mod tests {
                 message.1,
             ))
         }
+
+        fn filter(
+            &self,
+            _: &mut DatagramChannel<(String, SocketAddr), Message>,
+            message: &Message,
+        ) -> bool {
+            message.data() != &b"drop"[..]
+        }
     }
 
     #[test]
@@ -445,5 +454,67 @@ mod tests {
         let messages = channel.sent_messages();
         assert_eq!(messages[0].data(), &b"4"[..]);
         assert_eq!(messages[0].address().as_socket(), Some(address));
+    }
+
+    /// Uppercases the received messages which start with `!`, and passes the other messages on.
+    #[derive(Clone)]
+    struct ShoutAdapter;
+
+    impl EventListener<Message, Message> for ShoutAdapter {}
+
+    impl ListenerAdapter<Message, Message> for ShoutAdapter {
+        async fn on_message_received(
+            &mut self,
+            channel: &mut DatagramChannel<Message, Message>,
+            message: Message,
+        ) -> io::Result<()> {
+            channel.on_message_received(Message::new(
+                BytesMut::from(&message.data().to_ascii_uppercase()[..]),
+                message.address().as_socket().unwrap(),
+            ));
+            Ok(())
+        }
+
+        async fn write(
+            &mut self,
+            channel: &mut DatagramChannel<Message, Message>,
+            message: Message,
+        ) -> io::Result<()> {
+            channel.write(message)
+        }
+
+        fn filter(
+            &self,
+            channel: &mut DatagramChannel<Message, Message>,
+            message: &Message,
+        ) -> bool {
+            DatagramFilter::new(|_, message: &Message| message.data().starts_with(b"!"))
+                .filter(channel, message)
+        }
+    }
+
+    #[test]
+    fn filter() {
+        let builder = DefaultSocketManagerBuilder::new().add_event_listener(ShoutAdapter);
+        let mut channel = DetachedChannel::new(builder).unwrap();
+        channel.on_message_received(message(b"!ping")).unwrap();
+        channel.on_message_received(message(b"pong")).unwrap();
+        let messages = channel.received_messages();
+        assert_eq!(messages[0].data(), &b"!PING"[..]);
+        assert_eq!(messages[1].data(), &b"pong"[..]);
+        assert_eq!(messages.len(), 2);
+    }
+
+    #[test]
+    fn filter_message_types() {
+        let address = SocketAddr::from(([127, 0, 0, 1], 1));
+        let builder = DefaultSocketManagerBuilder::new().add_event_listener(LengthCodec);
+        let mut channel = DetachedChannel::new(builder).unwrap();
+        channel.on_message_received(message(b"drop")).unwrap();
+        channel.on_message_received(message(b"ping")).unwrap();
+        assert_eq!(
+            channel.received_messages(),
+            [(String::from("ping"), address)]
+        );
     }
 }
