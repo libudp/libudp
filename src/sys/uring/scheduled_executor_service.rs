@@ -61,9 +61,9 @@ pub(crate) fn close(manager: &mut ScheduledExecutorService, port: &CompletionSer
         }
     }
     while manager.array.response_total > 0 {
-        let data = port.poll(u32::MAX, |_, _, user_data| {
+        let data = port.poll(u32::MAX, |_, flags, user_data| {
             let key = (user_data >> 32) as usize;
-            if key > SHUTDOWN {
+            if key > SHUTDOWN && !cqueue::more(flags) {
                 manager.array.response_total -= 1;
                 manager.array.requests.remove(&user_data);
             }
@@ -384,6 +384,39 @@ mod tests {
         );
         assert_eq!(manager.pending(), 1);
 
+        manager.close();
+
+        assert_eq!(manager.pending(), 0);
+    }
+
+    #[test]
+    fn close_multishot() {
+        let mut manager = manager();
+        let socket = socket::datagram(&config()).unwrap();
+        let address = socket.local_addr().unwrap().as_socket().unwrap();
+        let _receiver = register(
+            &mut manager,
+            socket,
+            Box::new(|manager, socket| {
+                let poll = opcode::PollAdd::new(
+                    types::Fd(socket.as_raw_fd()),
+                    rustix::event::PollFlags::IN.bits() as u32,
+                )
+                .multi(true);
+                let request = Message::receive(None, BytesMut::new());
+                manager.submit_request(poll.build(), opcode::PollAdd::CODE, request)
+            }),
+        );
+        manager.schedule(Duration::from_millis(10), |_| ());
+        manager.run_worker().unwrap();
+        let client = UdpSocket::bind("127.0.0.1:0").unwrap();
+
+        // Two completions of the multishot request wait in the queue, while only one request is pending.
+        for count in 1..=2 {
+            client.send_to(b"ping", address).unwrap();
+            std::thread::sleep(Duration::from_millis(100));
+            ring(&manager.port).unwrap().submit_and_wait(count).unwrap();
+        }
         manager.close();
 
         assert_eq!(manager.pending(), 0);
